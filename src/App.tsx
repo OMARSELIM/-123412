@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Heart, Brain, BookOpen, RotateCcw, ChevronLeft, ChevronRight, Ghost, Skull, Flame, Sword, Shield, Cigarette, Briefcase } from 'lucide-react';
+import { Heart, Brain, BookOpen, RotateCcw, ChevronLeft, ChevronRight, Ghost, Skull, Flame, Sword, Shield, Cigarette, Briefcase, Save, FolderOpen } from 'lucide-react';
 import { SCENES, INITIAL_STATE, Scene } from './gameData';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -57,6 +57,20 @@ export default function App() {
 
   const resetGame = () => {
     setGameState(INITIAL_STATE);
+  };
+
+  const saveGame = () => {
+    localStorage.setItem('ma_wara_tabia_save', JSON.stringify(gameState));
+    alert('تم حفظ التقدم بنجاح');
+  };
+
+  const loadGame = () => {
+    const saved = localStorage.getItem('ma_wara_tabia_save');
+    if (saved) {
+      setGameState(JSON.parse(saved));
+    } else {
+      alert('لا يوجد ملف حفظ');
+    }
   };
 
   const itemIcons: Record<string, any> = {
@@ -151,6 +165,20 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-4">
+          <button 
+            onClick={saveGame}
+            className="p-2 hover:bg-stone-900/50 rounded-full transition-colors group"
+            title="حفظ اللعبة"
+          >
+            <Save className="w-5 h-5 opacity-50 group-hover:opacity-100 transition-opacity" />
+          </button>
+          <button 
+            onClick={loadGame}
+            className="p-2 hover:bg-stone-900/50 rounded-full transition-colors group"
+            title="تحميل اللعبة"
+          >
+            <FolderOpen className="w-5 h-5 opacity-50 group-hover:opacity-100 transition-opacity" />
+          </button>
           <button 
             onClick={resetGame}
             className="p-2 hover:bg-stone-900/50 rounded-full transition-colors group"
