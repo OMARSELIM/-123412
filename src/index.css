@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Amiri", serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+@layer utilities {
+  .bg-radial-gradient {
+    background: radial-gradient(var(--tw-gradient-stops));
+  }
+}
+
+body {
+  background-color: black;
+  color: #d6d3d1;
+  overflow: hidden;
+}
+
+/* Custom scrollbar for narrative if needed */
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #292524;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #44403c;
+}
