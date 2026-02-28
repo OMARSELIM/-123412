@@ -107,7 +107,7 @@ export default function App() {
                 animate={{ width: `${gameState.health}%` }}
               />
             </div>
-            <span className="text-[10px] uppercase tracking-widest opacity-50 font-mono">القلب</span>
+            <span className="text-[10px] uppercase tracking-widest opacity-50 font-mono">القلب {gameState.health}%</span>
           </div>
 
           <div className="flex items-center gap-2 group">
@@ -119,7 +119,7 @@ export default function App() {
                 animate={{ width: `${gameState.sanity}%` }}
               />
             </div>
-            <span className="text-[10px] uppercase tracking-widest opacity-50 font-mono">العقل</span>
+            <span className="text-[10px] uppercase tracking-widest opacity-50 font-mono">العقل {gameState.sanity}%</span>
           </div>
 
           {/* Inventory */}

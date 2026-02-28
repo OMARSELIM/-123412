@@ -45,7 +45,11 @@ export const SCENES: Record<string, Scene> = {
     text: "انتهت السيجارة. الهاتف توقف عن الرنين. لكن الشعور بالضيق لم يغادرني. فجأة، شعرت ببرودة غير طبيعية في الممر.. وكأن أحداً ما يقف خلفي.",
     background: "https://images.unsplash.com/photo-1509248961158-e54f6934749c?q=80&w=1920&auto=format&fit=crop",
     choices: [
-      { text: "ألتفت بحذر", nextScene: 'ghost_encounter' },
+      { 
+        text: "ألتفت بحذر", 
+        nextScene: 'ghost_encounter',
+        action: (state) => ({ ...state, sanity: Math.max(0, state.sanity - 20) })
+      },
       { text: "أدخل شقتي بسرعة وأغلق الباب", nextScene: 'lock_door' }
     ]
   },
@@ -64,11 +68,17 @@ export const SCENES: Record<string, Scene> = {
     background: "https://images.unsplash.com/photo-1519074063912-ad2a602159d7?q=80&w=1920&auto=format&fit=crop",
     choices: [
       { 
+        text: "أفتح النافذة لأرى ما هناك", 
+        nextScene: 'window_horror',
+        action: (state) => ({ ...state, sanity: Math.max(0, state.sanity - 40) })
+      },
+      { 
         text: "أبحث عن شمعة وسكين المطبخ", 
         nextScene: 'prepare_defense',
         action: (state) => ({
           ...state,
-          inventory: [...state.inventory, 'شمعة', 'سكين المطبخ']
+          inventory: [...state.inventory, 'شمعة', 'سكين المطبخ'],
+          sanity: Math.max(0, state.sanity - 10)
         })
       }
     ]
@@ -95,7 +105,11 @@ export const SCENES: Record<string, Scene> = {
     text: "أمسكت بسكين المطبخ وأشعلت شمعة. الظلال بدأت تتراقص على الجدران. فجأة، سمعت صوتاً يأتي من الحمام.. صوت مياه جارية. أنا متأكد أنني أغلقت الصنبور!",
     background: "https://images.unsplash.com/photo-1519074063912-ad2a602159d7?q=80&w=1920&auto=format&fit=crop",
     choices: [
-      { text: "أذهب للحمام لأستطلع الأمر", nextScene: 'bathroom_horror' },
+      { 
+        text: "أذهب للحمام لأستطلع الأمر", 
+        nextScene: 'bathroom_horror',
+        action: (state) => ({ ...state, sanity: Math.max(0, state.sanity - 50) })
+      },
       { text: "أخرج من الشقة فوراً", nextScene: 'escape_apartment' }
     ]
   },
