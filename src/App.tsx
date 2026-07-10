@@ -9,6 +9,8 @@ import {
 import { SCENES, INITIAL_STATE } from "./gameData";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { getGalleryItemForScene, GALLERY_ITEMS } from "./galleryData";
+import VisualGallery from "./components/VisualGallery";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -153,6 +155,7 @@ export default function App() {
   const [flash, setFlash] = useState(false);
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [hubSelectedGalleryItem, setHubSelectedGalleryItem] = useState<any | null>(null);
   const [smokeMessage, setSmokeMessage] = useState("");
   const [showHint, setShowHint] = useState(false);
 
@@ -167,6 +170,29 @@ export default function App() {
   const [completedAdventures, setCompletedAdventures] = useState<string[]>([]);
   const [currentSpookyQuote, setCurrentSpookyQuote] = useState(SPOOKY_LOADING_QUOTES[0]);
 
+  // Statistics State
+  const [stats, setStats] = useState<{
+    survivalsCount: number;
+    endSanities: number[];
+    visitedRegions: Record<string, number>;
+  }>({
+    survivalsCount: 0,
+    endSanities: [],
+    visitedRegions: {},
+  });
+
+  // Visual Gallery State
+  const [unlockedGallery, setUnlockedGallery] = useState<string[]>([]);
+
+  const unlockGalleryItem = useCallback((itemId: string) => {
+    setUnlockedGallery(prev => {
+      if (prev.includes(itemId)) return prev;
+      const updated = [...prev, itemId];
+      localStorage.setItem("ma_wara_tabia_unlocked_gallery", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const nodesRef = useRef<{
     droneOsc1: OscillatorNode;
@@ -175,7 +201,7 @@ export default function App() {
     gainNode: GainNode;
   } | null>(null);
 
-  // Load completed adventures from local storage
+  // Load completed adventures and stats from local storage
   useEffect(() => {
     const completed = localStorage.getItem("ma_wara_tabia_completed");
     if (completed) {
@@ -185,7 +211,52 @@ export default function App() {
         console.error(e);
       }
     }
+
+    const existingStats = localStorage.getItem("ma_wara_tabia_game_stats");
+    if (existingStats) {
+      try {
+        const parsed = JSON.parse(existingStats);
+        setStats({
+          survivalsCount: parsed.survivalsCount || 0,
+          endSanities: parsed.endSanities || [],
+          visitedRegions: parsed.visitedRegions || {},
+        });
+      } catch (e) {
+        console.error("Error reading game stats", e);
+      }
+    }
+
+    const savedGallery = localStorage.getItem("ma_wara_tabia_unlocked_gallery");
+    if (savedGallery) {
+      try {
+        setUnlockedGallery(JSON.parse(savedGallery));
+      } catch (e) {
+        console.error("Error loading unlocked gallery", e);
+      }
+    } else {
+      setUnlockedGallery(["manial_apartment"]);
+      localStorage.setItem("ma_wara_tabia_unlocked_gallery", JSON.stringify(["manial_apartment"]));
+    }
   }, []);
+
+  // Unlock current scene illustration dynamically
+  useEffect(() => {
+    if (view === "play_naddaha") {
+      const activeItem = getGalleryItemForScene(gameState.currentSceneId);
+      if (activeItem) {
+        unlockGalleryItem(activeItem.id);
+      }
+    }
+  }, [gameState.currentSceneId, view, unlockGalleryItem]);
+
+  useEffect(() => {
+    if (view === "play_ai" && aiStoryData) {
+      const activeItem = getGalleryItemForScene("play_ai", aiStoryData.text, aiStoryData.title);
+      if (activeItem) {
+        unlockGalleryItem(activeItem.id);
+      }
+    }
+  }, [aiStoryData, view, unlockGalleryItem]);
 
   // Audio System
   const initAudio = () => {
@@ -295,6 +366,42 @@ export default function App() {
   // Current Preset Naddaha Scene
   const currentScene = SCENES[gameState.currentSceneId] || SCENES["start"];
 
+  // Record region visits during Naddaha gameplay
+  useEffect(() => {
+    if (view === "play_naddaha") {
+      const meta = getSceneMetadata(gameState.currentSceneId, currentScene);
+      if (meta && meta.location) {
+        setStats(prev => {
+          const updatedRegions = { ...prev.visitedRegions };
+          updatedRegions[meta.location] = (updatedRegions[meta.location] || 0) + 1;
+          const newStats = {
+            ...prev,
+            visitedRegions: updatedRegions,
+          };
+          localStorage.setItem("ma_wara_tabia_game_stats", JSON.stringify(newStats));
+          return newStats;
+        });
+      }
+    }
+  }, [gameState.currentSceneId, view]);
+
+  // Record region visits during AI gameplay
+  useEffect(() => {
+    if (view === "play_ai" && aiStoryData) {
+      const locationName = aiStoryData.title || customPrompt || "مغامرة ميتافيزيقية";
+      setStats(prev => {
+        const updatedRegions = { ...prev.visitedRegions };
+        updatedRegions[locationName] = (updatedRegions[locationName] || 0) + 1;
+        const newStats = {
+          ...prev,
+          visitedRegions: updatedRegions,
+        };
+        localStorage.setItem("ma_wara_tabia_game_stats", JSON.stringify(newStats));
+        return newStats;
+      });
+    }
+  }, [aiStoryData, view]);
+
   // Spooky quote timer during AI loading
   useEffect(() => {
     let interval: any;
@@ -363,6 +470,18 @@ export default function App() {
       const updatedCompleted = Array.from(new Set([...completedAdventures, "أسطورة النداهة"]));
       setCompletedAdventures(updatedCompleted);
       localStorage.setItem("ma_wara_tabia_completed", JSON.stringify(updatedCompleted));
+
+      // Record survival stats
+      const endSanity = newState.sanity;
+      setStats(prev => {
+        const newStats = {
+          ...prev,
+          survivalsCount: prev.survivalsCount + 1,
+          endSanities: [...prev.endSanities, endSanity]
+        };
+        localStorage.setItem("ma_wara_tabia_game_stats", JSON.stringify(newStats));
+        return newStats;
+      });
     }
 
     setGameState(newState);
@@ -516,6 +635,18 @@ export default function App() {
         const updatedCompleted = Array.from(new Set([...completedAdventures, data.title || customPrompt]));
         setCompletedAdventures(updatedCompleted);
         localStorage.setItem("ma_wara_tabia_completed", JSON.stringify(updatedCompleted));
+
+        // Record survival stats
+        const endSanity = nextSanity;
+        setStats(prev => {
+          const newStats = {
+            ...prev,
+            survivalsCount: prev.survivalsCount + 1,
+            endSanities: [...prev.endSanities, endSanity]
+          };
+          localStorage.setItem("ma_wara_tabia_game_stats", JSON.stringify(newStats));
+          return newStats;
+        });
       }
     } catch (err: any) {
       setAiStoryError(err.message || "فشل متابعة الأسطورة بالذكاء الاصطناعي.");
@@ -789,6 +920,123 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* General Statistics Panel (لوحة الإحصائيات العامة) */}
+              <div className="bg-stone-950/80 border border-stone-900 rounded-2xl p-6 space-y-4 shadow-xl">
+                <h4 className="text-sm font-serif font-bold text-stone-100 border-b border-stone-900 pb-2 flex items-center gap-1.5">
+                  <Activity className="w-4 h-4 text-red-500" />
+                  <span>لوحة الإحصائيات العامة للأرشيف</span>
+                </h4>
+
+                <div className="grid grid-cols-1 gap-3.5 pt-1">
+                  {/* Survival count */}
+                  <div className="flex items-center justify-between p-3 bg-stone-900/40 rounded-xl border border-stone-800/60">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-emerald-950/40 text-emerald-400 rounded-lg border border-emerald-900/30">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                      <span className="text-xs text-stone-300">عدد مرات النجاة</span>
+                    </div>
+                    <span className="text-sm font-bold font-mono text-emerald-400">{stats.survivalsCount}</span>
+                  </div>
+
+                  {/* Average end sanity */}
+                  <div className="flex items-center justify-between p-3 bg-stone-900/40 rounded-xl border border-stone-800/60">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 bg-indigo-950/40 text-indigo-400 rounded-lg border border-indigo-900/30">
+                        <Brain className="w-4 h-4" />
+                      </div>
+                      <span className="text-xs text-stone-300">متوسط نسبة العقل عند النهاية</span>
+                    </div>
+                    <span className="text-sm font-bold font-mono text-indigo-400">
+                      {stats.endSanities.length > 0 ? `${Math.round(stats.endSanities.reduce((a, b) => a + b, 0) / stats.endSanities.length)}%` : "0%"}
+                    </span>
+                  </div>
+
+                  {/* Most visited region */}
+                  <div className="flex flex-col gap-2 p-3 bg-stone-900/40 rounded-xl border border-stone-800/60">
+                    <div className="flex items-center justify-between w-full">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-1.5 bg-amber-950/40 text-amber-500 rounded-lg border border-amber-900/30">
+                          <MapPin className="w-4 h-4" />
+                        </div>
+                        <span className="text-xs text-stone-300">أكثر المناطق زيارةً</span>
+                      </div>
+                    </div>
+                    <span className="text-xs font-serif text-amber-400 font-bold self-start mr-8 mt-1">
+                      {(() => {
+                        if (!stats.visitedRegions || Object.keys(stats.visitedRegions).length === 0) {
+                          return "لا توجد زيارات مسجلة بعد";
+                        }
+                        let maxVisits = 0;
+                        let mostVisited = "";
+                        for (const [region, visits] of Object.entries(stats.visitedRegions)) {
+                          if (visits > maxVisits) {
+                            maxVisits = visits;
+                            mostVisited = region;
+                          }
+                        }
+                        return `${mostVisited} (${maxVisits} ${maxVisits === 1 ? 'زيارة' : maxVisits === 2 ? 'زيارتان' : 'زيارات'})`;
+                      })()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Imagen AI Photo Album Card (معرض صور إيماجين) */}
+              <div className="bg-stone-950/80 border border-stone-900 rounded-2xl p-6 space-y-4 shadow-xl">
+                <div className="flex justify-between items-center border-b border-stone-900 pb-2">
+                  <h4 className="text-sm font-serif font-bold text-stone-100 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
+                    <span>ألبوم لقطات الذاكرة البصرية (Imagen AI)</span>
+                  </h4>
+                  <span className="text-xs font-mono text-amber-500 font-bold bg-amber-950/20 px-2 py-0.5 rounded">
+                    {unlockedGallery.length} / {Object.values(GALLERY_ITEMS).filter(item => !item.id.startsWith("ai_") || item.id === "ai_mystery").length} لقطات
+                  </span>
+                </div>
+
+                <p className="text-xs text-stone-400 leading-relaxed font-serif">
+                  تتجسد ذكريات د. رفعت إسماعيل في لقطات سينمائية تحاكي أجواء السبعينات والسينما الماورائية المظلمة، تنكشف تلقائياً عند زيارتك لمختلف الأماكن والشخصيات. اضغط على أي صورة لتكبيرها وقراءة التفاصيل!
+                </p>
+
+                {/* Grid of some unlocked/locked mini thumbnails */}
+                <div className="grid grid-cols-5 gap-2 pt-1">
+                  {Object.values(GALLERY_ITEMS).filter(item => !item.id.startsWith("ai_") || item.id === "ai_mystery").map((item) => {
+                    const isUnlocked = unlockedGallery.includes(item.id);
+                    return (
+                      <div 
+                        key={item.id}
+                        onClick={() => {
+                          if (isUnlocked) {
+                            setHubSelectedGalleryItem(item);
+                          }
+                        }}
+                        className={cn(
+                          "relative aspect-square rounded-lg overflow-hidden border bg-stone-900/20 transition-all duration-300",
+                          isUnlocked ? "border-stone-800 hover:border-amber-900 cursor-pointer scale-100 hover:scale-105" : "border-stone-950 opacity-40 select-none"
+                        )}
+                        title={isUnlocked ? item.title : "لقطة غامضة مقيدة بالظلام - ابحث عن مسارها"}
+                      >
+                        {isUnlocked ? (
+                          <>
+                            <img 
+                              src={item.imageUrl} 
+                              alt={item.title} 
+                              className="w-full h-full object-cover grayscale hover:grayscale-0 transition-all duration-300"
+                              referrerPolicy="no-referrer"
+                            />
+                            <div className="absolute inset-0 bg-black/10 hover:bg-transparent transition-colors" />
+                          </>
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-black/50 text-stone-700">
+                            <Lock className="w-4 h-4" />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Right Column: Diary, Cases, AI Generator */}
@@ -929,6 +1177,58 @@ export default function App() {
                     dir="rtl"
                   />
                   
+                  {/* Recommended Novels for Adaptation */}
+                  <div className="space-y-2 pt-1">
+                    <span className="text-[10px] text-stone-400 font-serif block">أبرز روايات السلسلة الموصى باقتباسها (اضغط لتجهيز الأسطورة فوراً):</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        {
+                          name: "أسطورة البيت (#12)",
+                          prompt: "تحقيق مشوق في منزل غامض ومسكون بالمعادي مليء بالأسرار والتحف المسكونة، جدرانه تتحرك ونوافذه تئن، د. رفعت يقتفي الآثار برعب ساخر",
+                          desc: "المنزل المسكون والتحقيق"
+                        },
+                        {
+                          name: "أسطورة بو (#19)",
+                          prompt: "تحقيق غامض ومرعب في كابوس مغلف بأجواء قاتمة مستوحاة من عوالم أديب الرعب إدغار آلان بو، د. رفعت يحاول تفسير الجريمة تفسيراً علمياً وعقلياً ومواجهة الغراب الأسود مريب المظهر",
+                          desc: "التحقيق والغموض الكلاسيكي"
+                        },
+                        {
+                          name: "المتحف الأسود",
+                          prompt: "زيارة كلاسيكية إلى المتحف الأسود الغامض الممتلئ بالتحف والقطع الأثرية الملعونة التي تبث الرعب، حيث ينبعث الخبث من كل زاوية عتيقة وتستيقظ الغرائب الماورائية",
+                          desc: "القطع الملعونة والغموض"
+                        },
+                        {
+                          name: "أسطورة فرانكنشتاين",
+                          prompt: "تجربة علمية مجنونة ومحاولة معاصرة لإحياء الموتى مستوحاة من تجربة فرانكنشتاين، د. رفعت يحلل الكيان الساخر ويحارب الغطرسة العلمية المارقة في مختبر سري قديم",
+                          desc: "التجارب العلمية والمساخيط"
+                        },
+                        {
+                          name: "أسطورة رونيل السوداء",
+                          prompt: "رعب نفسي مكثف وقاتم في قصر معزول بإنكلترا محاطاً بالضباب الكثيف والبرد القارس، وعائلة غامضة تخفي لعنة 'رونيل السوداء' المرعبة وأرواحها الهائمة",
+                          desc: "القصر المعزول والرعب النفسي"
+                        },
+                        {
+                          name: "أسطورة حامل الضياء",
+                          prompt: "ملحمة درامية وصراع مصيري خارق للعادة مع قوى الشر العظمى وحامل الضياء لوسيفر، د. رفعت وحيداً يستجمع تماسك قلبه الواهن للتصدي للكابوس الأكبر بأدواته المتواضعة",
+                          desc: "النهاية الملحمية والصراع الأزلي"
+                        }
+                      ].map((preset, index) => (
+                        <button
+                          key={index}
+                          type="button"
+                          onClick={() => setCustomPrompt(preset.prompt)}
+                          className={cn(
+                            "p-2 bg-stone-900/40 hover:bg-amber-950/20 border text-right rounded-xl transition-all flex flex-col gap-0.5 cursor-pointer",
+                            customPrompt === preset.prompt ? "border-amber-600 bg-amber-950/25" : "border-stone-850 hover:border-stone-800"
+                          )}
+                        >
+                          <span className="text-[11px] font-bold font-serif text-stone-200">{preset.name}</span>
+                          <span className="text-[9px] text-stone-500 font-serif italic">{preset.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <button 
                     onClick={() => startAiStory(customPrompt)}
                     disabled={aiStoryLoading}
@@ -953,7 +1253,9 @@ export default function App() {
             exit={{ opacity: 0 }}
             className="relative z-20 flex flex-col items-center justify-center min-h-[calc(100vh-120px)] px-6 py-8"
           >
-            <div className="max-w-2xl w-full space-y-6">
+            <div className="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* Left Column: Game controls and story */}
+              <div className="lg:col-span-8 space-y-6">
               
               {/* Active Survival Resource Bars */}
               <div className="bg-stone-950/80 border border-stone-900 rounded-xl p-4 flex justify-between items-center gap-4">
@@ -1100,9 +1402,18 @@ export default function App() {
                 <span>الخطوات المقطوعة: {gameState.history.length}</span>
               </div>
             </div>
-          </motion.main>
-        )}
-      </AnimatePresence>
+
+            {/* Right Column: Visual Gallery of the Chapter */}
+            <div className="lg:col-span-4">
+              <VisualGallery 
+                currentSceneId={gameState.currentSceneId} 
+                unlockedIds={unlockedGallery}
+              />
+            </div>
+          </div>
+        </motion.main>
+      )}
+    </AnimatePresence>
 
       {/* VIEW 3: PLAYABLE AI STORY (GEMINI DYNAMIC GENERATOR) */}
       <AnimatePresence mode="wait">
@@ -1173,7 +1484,9 @@ export default function App() {
               </div>
             ) : (
               /* AI Story Interface */
-              <div className="max-w-2xl w-full space-y-6">
+              <div className="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* Left Column: Game controls and story */}
+                <div className="lg:col-span-8 space-y-6">
                 
                 {/* AI Story Survival Bars */}
                 <div className="bg-stone-950/80 border border-stone-900 rounded-xl p-4 flex justify-between items-center gap-4">
@@ -1304,7 +1617,19 @@ export default function App() {
                   <span>الخطوات المقطوعة: {aiStoryHistory.length}</span>
                 </div>
               </div>
-            )}
+
+              {/* Right Column: Visual Gallery of the Chapter */}
+              <div className="lg:col-span-4">
+                <VisualGallery 
+                  currentSceneId="play_ai" 
+                  sceneText={aiStoryData?.text}
+                  sceneTitle={aiStoryData?.title}
+                  unlockedIds={unlockedGallery}
+                  isAiStory={true}
+                />
+              </div>
+            </div>
+          )}
           </motion.main>
         )}
       </AnimatePresence>
@@ -1550,6 +1875,80 @@ export default function App() {
               <div className="p-4 border-t border-stone-900 bg-stone-950 flex justify-between items-center text-[10px] font-mono text-stone-500">
                 <span>سجل الملاحظات السرية — المنيل</span>
                 <span>د. رفعت إسماعيل © 1970</span>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* HUB SELECTED GALLERY ITEM LIGHTBOX */}
+      <AnimatePresence>
+        {hubSelectedGalleryItem && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+          >
+            <motion.div 
+              initial={{ scale: 0.95, y: 15 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 15 }}
+              className="relative max-w-2xl w-full bg-stone-950 border border-stone-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col p-6 md:p-8"
+            >
+              {/* Close Button */}
+              <button 
+                onClick={() => setHubSelectedGalleryItem(null)}
+                className="absolute top-4 left-4 p-2 bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-stone-100 rounded-xl transition-colors cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              {/* Title Header */}
+              <div className="text-right border-b border-stone-900 pb-3 mb-4">
+                <span className="text-[10px] text-amber-500 font-mono font-bold tracking-wider uppercase">معرض لقطات الذاكرة البصرية (Imagen AI)</span>
+                <h3 className="text-base md:text-lg font-serif font-bold text-stone-100 mt-1">{hubSelectedGalleryItem.title}</h3>
+              </div>
+
+              {/* Large Image Frame */}
+              <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden border border-stone-900 bg-black">
+                <img 
+                  src={hubSelectedGalleryItem.imageUrl} 
+                  alt={hubSelectedGalleryItem.title} 
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent opacity-80" />
+                <div className="absolute bottom-4 right-4 px-2 py-0.5 bg-black/80 border border-stone-800 rounded text-[10px] font-mono text-stone-400">
+                  {hubSelectedGalleryItem.type}
+                </div>
+              </div>
+
+              {/* Description & Commentary */}
+              <div className="mt-5 text-right space-y-4">
+                <div className="p-4 bg-stone-900/30 border border-stone-900 rounded-2xl relative">
+                  <div className="absolute top-0 right-0 p-3 opacity-[0.02]">
+                    <Sparkles className="w-12 h-12 text-amber-600" />
+                  </div>
+                  <h4 className="text-xs font-serif font-bold text-stone-400 mb-1">شرح د. رفعت إسماعيل:</h4>
+                  <p className="text-sm text-stone-200 font-serif leading-relaxed italic pr-2 border-r-2 border-amber-900/40">
+                    "{hubSelectedGalleryItem.description}"
+                  </p>
+                </div>
+
+                {/* Prompt Blueprint */}
+                <div className="space-y-1.5 text-right bg-black/50 p-4 rounded-2xl border border-stone-900/80">
+                  <span className="text-[10px] font-mono text-stone-500 flex items-center gap-1">
+                    <Info className="w-3.5 h-3.5 text-stone-600 animate-pulse" />
+                    تعليمات التوليد الكامنة بالذكاء الاصطناعي (Imagen AI Generation Blueprint):
+                  </span>
+                  <p className="text-[11px] font-mono text-stone-400 leading-normal bg-black/20 p-2 rounded border border-stone-900/60 break-words select-all">
+                    {hubSelectedGalleryItem.promptUsed}
+                  </p>
+                </div>
               </div>
             </motion.div>
           </motion.div>
